@@ -42,5 +42,3 @@ firestore.rules          Firestore security rules
 | `complaints/{id}/updates` | oldStatus, newStatus, remark, updatedBy, createdAt |
 | `notifications` | userId, complaintId, title, message, status, isRead, createdAt |
 
-## Run
-See [SETUP.md](SETUP.md).
