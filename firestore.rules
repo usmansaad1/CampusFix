@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// CampusFix Firestore security rules.
+// Paste this into Firebase Console -> Firestore Database -> Rules -> Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      allow read: if signedIn();
+      // New accounts can only be student or teacher (admins are made in the console).
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role in ['student', 'teacher'];
+      // Users can edit their own profile but cannot change their role.
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role;
+      allow delete: if false;
+    }
+
+    // ---------- complaints ----------
+    match /complaints/{complaintId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.reportedBy == request.auth.uid;
+
+      // Reporter or admin can edit. Anyone signed in can add/remove a Me Too.
+      allow update: if signedIn() && (
+        resource.data.reportedBy == request.auth.uid ||
+        isAdmin() ||
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['supporters', 'meTooCount'])
+      );
+
+      allow delete: if signedIn() &&
+        (resource.data.reportedBy == request.auth.uid || isAdmin());
+
+      // Status history
+      match /updates/{updateId} {
+        allow read, create: if signedIn();
+        allow delete: if signedIn();
+        allow update: if false;
+      }
+    }
+
+    // ---------- notifications ----------
+    match /notifications/{notificationId} {
+      allow create: if signedIn();
+      allow read, update, delete: if signedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+  }
+}
